@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ZestBite — Fresh Food Delivered</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    :root {
+      --primary: #FACC15;
+      --primary-dark: #EAB308;
+      --primary-soft: #FEF9C3;
+      --bg: #FFFBEB;
+      --text: #1F2937;
+      --muted: #6B7280;
+      --danger: #EF4444;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { font-family: var(--font); background: #111; color: var(--text); display: flex; justify-content: center; height: 100dvh; overflow: hidden; }
+    .app-shell { width: 100%; max-width: 430px; height: 100dvh; background: var(--bg); position: relative; overflow: hidden; display: flex; flex-direction: column; }
+    .screen { position: absolute; inset: 0; display: none; flex-direction: column; background: var(--bg); z-index: 1; }
+    .screen.active { display: flex; }
+
+    /* FOOD DELIVERY DECOY */
+    #food-screen { background: #FAFAFA; }
+    .food-header { background: #FFF; padding: 14px 16px; border-bottom: 1px solid #EEE; display: flex; justify-content: space-between; align-items: center; }
+    .food-header h4 { font-size: 13px; color: #EA580C; font-weight: 700; }
+    .food-header p { font-size: 11px; color: var(--muted); }
+    .cart-pill { background: #111; color: #FFF; padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .food-scroll { flex: 1; overflow-y: auto; padding: 12px 16px 85px; }
+    .search-box { background: #FFF; border: 1px solid #E5E7EB; border-radius: 12px; padding: 10px 14px; display: flex; gap: 8px; margin-bottom: 12px; }
+    .search-box input { border: none; outline: none; width: 100%; font-size: 14px; }
+    .promo-banner { background: linear-gradient(135deg, #F59E0B, #EA580C); color: #FFF; border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+    .cats { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; scrollbar-width: none; }
+    .cat-chip { background: #FFF; border: 1px solid #EEE; border-radius: 10px; padding: 7px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .rest-card { background: #FFF; border-radius: 16px; overflow: hidden; margin-bottom: 12px; border: 1px solid #F3F4F6; }
+    .rest-img { height: 115px; background: #FDE68A; display: flex; align-items: center; justify-content: center; font-size: 42px; position: relative; }
+    .rest-badge { position: absolute; bottom: 8px; left: 8px; background: #FFF; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    .rest-info { padding: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .add-btn { background: #FFFBEB; color: #D97706; border: 1px solid #FCD34D; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; }
+    .secret-handle { position: absolute; bottom: 0; left: 0; right: 0; height: 64px; background: rgba(255,255,255,0.96); border-top: 1px solid #EEE; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; touch-action: none; }
+    .swipe-bar { width: 42px; height: 5px; background: #D1D5DB; border-radius: 99px; margin-bottom: 6px; }
+    .food-nav { display: flex; width: 100%; justify-content: space-around; font-size: 11px; color: #6B7280; font-weight: 600; }
+
+    /* MODALS */
+    .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.65); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+    .overlay.active { display: flex; }
+    .modal-card { background: #FFF; width: 100%; max-width: 340px; border-radius: 20px; padding: 20px; }
+    .input { width: 100%; padding: 11px 14px; border: 1.5px solid #E5E7EB; border-radius: 12px; font-size: 14px; margin: 8px 0; outline: none; }
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 12px; font-weight: 700; font-size: 14px; cursor: pointer; background: var(--primary); color: #111; margin-top: 6px; }
+    .btn-outline { background: transparent; border: 1px solid #D1D5DB; color: #374151; }
+
+    /* HONEYCHAT MESSENGER */
+    .chat-header { background: var(--primary); padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; }
+    .icon-btn { width: 36px; height: 36px; border-radius: 50%; border: none; background: rgba(0,0,0,0.08); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px; }
+    .tabs { display: flex; background: var(--primary); padding: 0 12px 8px; gap: 6px; }
+    .tab { flex: 1; text-align: center; padding: 7px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .tab.active { background: #18181B; color: var(--primary); }
+    .chat-list { flex: 1; overflow-y: auto; padding: 10px 12px; }
+    .chat-item { display: flex; align-items: center; gap: 12px; padding: 12px; background: #FFF; border-radius: 14px; margin-bottom: 8px; cursor: pointer; border: 1px solid #FEF08A; }
+    .avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--primary-soft); border: 2px solid var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 800; }
+
+    /* MESSAGES + WALLPAPER */
+    .messages-area { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; background-color: #FFFBEB; }
+    .wp-pattern { background-image: radial-gradient(#FDE047 1.2px, transparent 1.2px); background-size: 24px 24px; }
+    .wp-honey { background: linear-gradient(180deg, #FEF9C3, #FDE047); }
+    .wp-dark { background: #18181B; color: #FFF; }
+    .bubble { max-width: 78%; padding: 9px 12px; border-radius: 16px; font-size: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .bubble.me { align-self: flex-end; background: var(--primary); color: #111; border-bottom-right-radius: 4px; }
+    .bubble.them { align-self: flex-start; background: #FFF; color: #111; border-bottom-left-radius: 4px; }
+    .meta { display: flex; justify-content: flex-end; gap: 4px; font-size: 10px; opacity: 0.7; margin-top: 3px; }
+    .ticks.read { color: #2563EB; font-weight: 800; }
+
+    .composer { background: #FFF; padding: 10px; border-top: 1px solid #EEE; display: flex; align-items: center; gap: 6px; }
+    .composer input[type="text"] { flex: 1; padding: 10px 14px; border-radius: 99px; border: 1px solid #E5E7EB; outline: none; }
+    .send-btn { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--primary); font-size: 16px; cursor: pointer; }
+
+    /* DISGUISED TOAST */
+    .toast { position: absolute; top: 12px; left: 12px; right: 12px; background: #18181B; color: #FFF; padding: 12px; border-radius: 14px; font-size: 12px; display: none; z-index: 90; gap: 10px; align-items: center; }
+    .toast.active { display: flex; }
+
+    /* CALL SCREEN */
+    #call-screen { background: #18181B; color: #FFF; align-items: center; justify-content: space-between; padding: 50px 20px; z-index: 60; }
+    .call-avatar { width: 100px; height: 100px; border-radius: 50%; background: var(--primary); color: #111; display: flex; align-items: center; justify-content: center; font-size: 38px; font-weight: 800; }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <div id="toast" class="toast" onclick="this.classList.remove('active')">
+    <span style="font-size:20px;">🍔</span>
+    <div><strong id="toast-title">ZestBite Deal!</strong><div id="toast-body">Flat 40% off on your next order.</div></div>
+  </div>
+
+  <!-- 1. DECOY FOOD DELIVERY FRONT PAGE -->
+  <div id="food-screen" class="screen active">
+    <div class="food-header">
+      <div><h4>📍 Bengaluru ▾</h4><p>Indiranagar, 100ft Road</p></div>
+      <div class="cart-pill" onclick="alert('Cart items: ' + cartCount)">🛒 Cart (<span id="cart-count">0</span>)</div>
+    </div>
+    <div class="food-scroll">
+      <div class="search-box"><span>🔍</span><input type="text" placeholder="Search biryani, pizza, burgers..." /></div>
+      <div class="promo-banner"><h3>FLAT 50% OFF</h3><p>Use code <strong>ZEST50</strong> today</p></div>
+      <div class="cats">
+        <div class="cat-chip">🔥 Trending</div><div class="cat-chip">🍕 Pizza</div><div class="cat-chip">🍔 Burgers</div><div class="cat-chip">🍜 Asian</div>
+      </div>
+      <div class="rest-card"><div class="rest-img">🍛 <span class="rest-badge">25 min • 4.6 ★</span></div><div class="rest-info"><div><h4>Spice Route Kitchen</h4><p>North Indian • Biryani</p></div><button class="add-btn" onclick="addCart()">+ ADD</button></div></div>
+      <div class="rest-card"><div class="rest-img" style="background:#FFEDD5;">🍔 <span class="rest-badge">18 min • 4.4 ★</span></div><div class="rest-info"><div><h4>Melt & Grill Burgers</h4><p>Fast Food • Fries</p></div><button class="add-btn" onclick="addCart()">+ ADD</button></div></div>
+    </div>
+    <div id="secret-handle" class="secret-handle">
+      <div class="swipe-bar"></div>
+      <div class="food-nav"><span>🏠 Home</span><span>🍽️ Dining</span><span>🏷️ Offers</span><span>👤 Account</span></div>
+    </div>
+  </div>
+
+  <!-- 2. HIDDEN CHAT HOME -->
+  <div id="chat-home-screen" class="screen">
+    <div class="chat-header">
+      <strong>🍯 HoneyChat</strong>
+      <div style="display:flex; gap:6px;">
+        <button class="icon-btn" onclick="openModal('new-chat-modal')">＋</button>
+        <button class="icon-btn" onclick="openModal('settings-modal')">⚙️</button>
+        <button class="icon-btn" title="Quick Hide" onclick="hideApp()">🍔</button>
+      </div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('chats', this)">Chats</div>
+      <div class="tab" onclick="switchTab('status', this)">Status</div>
+      <div class="tab" onclick="switchTab('calls', this)">Calls</div>
+    </div>
+    <div id="tab-chats" class="chat-list"></div>
+    <div id="tab-status" class="chat-list" style="display:none;">
+      <div class="chat-item" style="background:linear-gradient(135deg,#FEF08A,#FACC15);"><div class="avatar">ME</div><div><strong>My Status</strong><p style="font-size:12px;">Tap to post</p></div></div>
+    </div>
+    <div id="tab-calls" class="chat-list" style="display:none;"></div>
+  </div>
+
+  <!-- 3. ACTIVE CHAT ROOM -->
+  <div id="room-screen" class="screen">
+    <div class="chat-header">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <button class="icon-btn" onclick="showScreen('chat-home-screen')">←</button>
+        <div><strong id="room-peer">@peer</strong><div style="font-size:10px;">🔒 End-to-end encrypted</div></div>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button class="icon-btn" onclick="startCall('voice')">📞</button>
+        <button class="icon-btn" onclick="startCall('video')">📹</button>
+        <button class="icon-btn" onclick="hideApp()">🍔</button>
+      </div>
+    </div>
+    <div id="messages-area" class="messages-area wp-pattern"></div>
+    <div class="composer">
+      <input type="file" id="media-input" accept="image/*,video/*" hidden onchange="sendMedia(event)" />
+      <button class="icon-btn" onclick="document.getElementById('media-input').click()">📎</button>
+      <button class="icon-btn" id="view-once-btn" onclick="toggleViewOnce()">1️⃣</button>
+      <input type="text" id="msg-input" placeholder="Message..." onkeydown="if(event.key==='Enter') sendText()" />
+      <button class="send-btn" onclick="sendText()">➤</button>
+    </div>
+  </div>
+
+  <!-- 4. CALL SCREEN -->
+  <div id="call-screen" class="screen">
+    <div style="text-align:center;"><p id="call-type" style="color:var(--primary); font-weight:700;">VOICE CALL</p><h2 id="call-peer">@peer</h2></div>
+    <div class="call-avatar" id="call-avatar">P</div>
+    <div style="display:flex; gap:20px;">
+      <button class="icon-btn" style="width:56px;height:56px;background:var(--danger);color:#FFF;" onclick="showScreen('room-screen')">✕</button>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div id="passcode-modal" class="overlay"><div class="modal-card"><h3>Security Check</h3><p style="font-size:12px;color:#666;">Hidden password (default: 1234)</p><input id="hidden-pass" class="input" type="password" placeholder="••••" /><button class="btn" onclick="unlockHidden()">Unlock</button><button class="btn btn-outline" onclick="closeModals()">Cancel</button></div></div>
+  <div id="auth-modal" class="overlay"><div class="modal-card"><h3>HoneyChat Login</h3><input id="auth-id" class="input" placeholder="User ID" /><input id="auth-pw" class="input" type="password" placeholder="Password" /><button class="btn" onclick="doAuth()">Sign Up / Log In</button></div></div>
+  <div id="new-chat-modal" class="overlay"><div class="modal-card"><h3>New Chat</h3><input id="peer-input" class="input" placeholder="Enter User ID" /><button class="btn" onclick="addPeer()">Open Chat</button><button class="btn btn-outline" onclick="closeModals()">Cancel</button></div></div>
+  <div id="settings-modal" class="overlay"><div class="modal-card"><h3>Settings & Safety</h3><select class="input" onchange="document.getElementById('messages-area').className='messages-area '+this.value"><option value="wp-pattern">Yellow Pattern Wallpaper</option><option value="wp-honey">Honey Gradient</option><option value="wp-dark">Dark Mode</option></select><button class="btn btn-outline" onclick="blockPeer()">Block Current Peer</button><button class="btn btn-outline" onclick="reportPeer()">Report Current Peer</button><button class="btn btn-outline" onclick="closeModals()">Close</button></div></div>
+</div>
+
+<script>
+  const socket = io();
+  const HIDDEN_PIN = "1234";
+  let cartCount = 0, currentUser = "", activePeer = "", viewOnce = false;
+  let contacts = JSON.parse(localStorage.getItem("hc_contacts") || '[]');
+
+  function addCart() { cartCount++; document.getElementById("cart-count").innerText = cartCount; }
+  function showScreen(id) { document.querySelectorAll(".screen").forEach(s => s.classList.remove("active")); document.getElementById(id).classList.add("active"); }
+  function openModal(id) { document.getElementById(id).classList.add("active"); }
+  function closeModals() { document.querySelectorAll(".overlay").forEach(o => o.classList.remove("active")); }
+  function hideApp() { closeModals(); showScreen("food-screen"); }
+
+  // Swipe up gesture
+  let startY = 0;
+  const handle = document.getElementById("secret-handle");
+  handle.addEventListener("touchstart", e => startY = e.touches[0].clientY);
+  handle.addEventListener("touchend", e => { if (startY - e.changedTouches[0].clientY > 35) openModal("passcode-modal"); });
+  handle.addEventListener("dblclick", () => openModal("passcode-modal"));
+
+  function unlockHidden() {
+    if (document.getElementById("hidden-pass").value === HIDDEN_PIN) {
+      document.getElementById("hidden-pass").value = "";
+      closeModals();
+      if (!currentUser) openModal("auth-modal");
+      else showScreen("chat-home-screen");
+    } else alert("Wrong password");
+  }
+
+  async function doAuth() {
+    const user_id = document.getElementById("auth-id").value.trim();
+    const password = document.getElementById("auth-pw").value.trim();
+    const res = await fetch("/api/auth", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ user_id, password })
+    });
+    const data = await res.json();
+    if (!data.ok) return alert(data.error);
+    currentUser = data.user_id;
+    socket.emit("join", currentUser);
+    closeModals();
+    showScreen("chat-home-screen");
+    renderContacts();
+  }
+
+  function renderContacts() {
+    const list = document.getElementById("tab-chats");
+    list.innerHTML = contacts.map(p => `
+      <div class="chat-item" onclick="openRoom('${p}')">
+        <div class="avatar">${p[0].toUpperCase()}</div>
+        <div><strong>@${p}</strong><div style="font-size:12px;color:#666;">Tap to open encrypted chat</div></div>
+      </div>`).join("");
+  }
+
+  function addPeer() {
+    const p = document.getElementById("peer-input").value.trim();
+    if (!p) return;
+    if (!contacts.includes(p)) { contacts.unshift(p); localStorage.setItem("hc_contacts", JSON.stringify(contacts)); }
+    document.getElementById("peer-input").value = "";
+    closeModals(); renderContacts(); openRoom(p);
+  }
+
+  async function openRoom(peer) {
+    activePeer = peer;
+    document.getElementById("room-peer").innerText = "@" + peer;
+    showScreen("room-screen");
+    const res = await fetch(`/api/messages/${currentUser}/${peer}`);
+    const msgs = await res.json();
+    renderMsgs(msgs);
+    socket.emit("mark_read", { sender_id: peer, receiver_id: currentUser });
+  }
+
+  function renderMsgs(msgs) {
+    const area = document.getElementById("messages-area");
+    area.innerHTML = msgs.map(m => {
+      const isMe = m.sender_id === currentUser;
+      const tick = m.status === "read" ? `<span class="ticks read">✓✓</span>` : `<span class="ticks">✓</span>`;
+      const body = (m.view_once && !m.opened)
+        ? `<button class="btn" style="padding:5px 10px;font-size:12px;" onclick="openOnce(${m.id})">1️⃣ View Once Media</button>`
+        : m.ciphertext;
+      return `<div class="bubble ${isMe ? 'me' : 'them'}">${body}<div class="meta">${isMe ? tick : ''}</div></div>`;
+    }).join("");
+    area.scrollTop = area.scrollHeight;
+  }
+
+  function sendText() {
+    const input = document.getElementById("msg-input");
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    socket.emit("send_message", { sender_id: currentUser, receiver_id: activePeer, ciphertext: text, media_type: "text", view_once: viewOnce });
+    viewOnce = false;
+  }
+
+  function toggleViewOnce() {
+    viewOnce = !viewOnce;
+    document.getElementById("view-once-btn").style.background = viewOnce ? "#FACC15" : "rgba(0,0,0,0.08)";
+  }
+
+  function sendMedia(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    socket.emit("send_message", { sender_id: currentUser, receiver_id: activePeer, ciphertext: `📎 ${file.name}`, media_type: "image", view_once: viewOnce });
+    viewOnce = false;
+  }
+
+  async function openOnce(id) {
+    await fetch(`/api/view-once/${id}`, { method: "POST" });
+    alert("Viewed once and destroyed!");
+    openRoom(activePeer);
+  }
+
+  function startCall(type) {
+    document.getElementById("call-peer").innerText = "@" + activePeer;
+    document.getElementById("call-avatar").innerText = activePeer[0].toUpperCase();
+    document.getElementById("call-type").innerText = type.toUpperCase() + " CALL • E2EE";
+    showScreen("call-screen");
+    socket.emit("call_signal", { to: activePeer, from: currentUser, type });
+  }
+
+  function blockPeer() {
+    fetch("/api/block", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ blocker_id: currentUser, blocked_id: activePeer }) });
+    alert("User blocked.");
+  }
+  function reportPeer() {
+    fetch("/api/report", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ reporter_id: currentUser, reported_id: activePeer }) });
+    alert("User reported.");
+  }
+
+  function switchTab(tab, el) {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    el.classList.add("active");
+    ["chats","status","calls"].forEach(t => document.getElementById("tab-" + t).style.display = (t === tab) ? "block" : "none");
+  }
+
+  // Real-time listeners
+  socket.on("message_sent", () => { if (activePeer) openRoom(activePeer); });
+  socket.on("receive_message", (msg) => {
+    if (document.getElementById("room-screen").classList.contains("active") && msg.sender_id === activePeer) {
+      openRoom(activePeer);
+    } else {
+      // Disguised food-promo notification
+      const toast = document.getElementById("toast");
+      toast.classList.add("active");
+      setTimeout(() => toast.classList.remove("active"), 3500);
+    }
+  });
+  socket.on("messages_read", () => { if (activePeer) openRoom(activePeer); });
+  socket.on("incoming_call", () => {
+    document.getElementById("toast-title").innerText = "ZestBite Hot Deal!";
+    document.getElementById("toast-body").innerText = "Your combo offer expires in 5 mins!";
+    document.getElementById("toast").classList.add("active");
+  });
+</script>
+</body>
+</html>

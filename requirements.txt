@@ -1,0 +1,6 @@
+flask
+flask-socketio
+bcrypt
+gunicorn
+eventlet
+simple-websocket
